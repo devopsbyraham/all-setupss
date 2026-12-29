@@ -562,6 +562,52 @@ kubectl get validatingpolicies
 kubectl get policyreport -A
 ```
 
+## Policy 3: allow Pods With Limits and Requests 
+
+
+save as pod-limits.yaml
+
+``` yaml
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: enforce-all-container-resources
+spec:
+  validationActions:
+    - Deny
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["pods"]
+  variables:
+    - name: targets
+      expression: "object.spec.containers + object.spec.?initContainers.orValue([])"
+  validations:
+    - message: "Every container must set non-empty CPU and memory requests and limits."
+      expression: >
+        variables.targets.all(item,
+          has(item.resources) &&
+          has(item.resources.requests) &&
+          item.resources.requests.?cpu.orValue('') != '' &&
+          item.resources.requests.?memory.orValue('') != '' &&
+          has(item.resources.limits) &&
+          item.resources.limits.?cpu.orValue('') != '' &&
+          item.resources.limits.?memory.orValue('') != ''
+        )
+
+``` 
+
+Apply it:
+
+``` bash
+kubectl apply -f pod-limits.yaml
+kubectl get validatingpolicies
+kubectl get policyreport -A
+```
+
+
 ### Important image-policy limitations
 
 -   This example checks `spec.containers`. Extend and test it for
